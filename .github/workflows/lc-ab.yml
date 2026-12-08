@@ -46,7 +46,7 @@ jobs:
 
       - name: Validate devnet config
         run: |
-          kurtosis run "github.com/ethpandaops/ethereum-package@77cbfbb3" \
+          kurtosis run "github.com/ethpandaops/ethereum-package@77cbfbb3f2c6ea7642ef612b087f18673a956d68" \
             --enclave lc-ab-dry \
             --args-file "$AB/network_params.yaml" \
             --dry-run 2>&1 | tail -30
@@ -75,7 +75,7 @@ jobs:
 
       - name: Start devnet
         run: |
-          kurtosis run "github.com/ethpandaops/ethereum-package@77cbfbb3" \
+          kurtosis run "github.com/ethpandaops/ethereum-package@77cbfbb3f2c6ea7642ef612b087f18673a956d68" \
             --enclave lc-ab \
             --args-file "$AB/network_params.yaml" \
             --image-download missing 2>&1 | tail -80
