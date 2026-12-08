@@ -1,0 +1,31 @@
+# Two Lodestar/geth nodes on the same Fulu devnet: the PR baseline and the branch.
+# Fulu at genesis needs a supernode. The baseline VC runs every validator so both
+# beacon nodes see the same chain with no local attestation differences.
+participants:
+  - el_type: geth
+    cl_type: lodestar
+    cl_image: lodestar:baseline
+    vc_image: lodestar:baseline
+    count: 1
+    validator_count: 128
+    supernode: true
+  - el_type: geth
+    cl_type: lodestar
+    cl_image: lodestar:candidate
+    vc_image: lodestar:candidate
+    count: 1
+    validator_count: 0
+    supernode: true
+
+network_params:
+  preset: minimal
+  seconds_per_slot: 6
+  genesis_delay: 40
+  fulu_fork_epoch: 0
+
+global_log_level: info
+
+port_publisher:
+  cl:
+    enabled: true
+    public_port_start: 33000
