@@ -49,8 +49,20 @@ def aggregate_bits(update):
     return int(bits, 16) if isinstance(bits, str) else sum(int(b, 16) for b in bits)
 
 
-def sample(nodes, interval):
+def finalized_checkpoint(node):
+    data = request(f"{node}/eth/v1/beacon/states/head/finality_checkpoints")["data"]
+    return int(data["finalized"]["epoch"]), data["finalized"]["root"]
+
+
+def sample(nodes, interval, min_finalized_epoch):
     """Return one accepted observation, or a reason string."""
+    checkpoints = {name: finalized_checkpoint(url) for name, url in nodes.items()}
+    if len(set(checkpoints.values())) != 1:
+        return None, f"finalized checkpoints differ: {checkpoints}"
+    finalized_epoch, _ = next(iter(checkpoints.values()))
+    if finalized_epoch < min_finalized_epoch:
+        return None, f"finalized epoch {finalized_epoch} is below {min_finalized_epoch}"
+
     before = {name: head(url) for name, url in nodes.items()}
     if len(set(before.values())) != 1:
         return None, f"heads differ: {before}"
@@ -68,11 +80,15 @@ def sample(nodes, interval):
 
     time.sleep(max(1.0, interval))
     second = {name: finality_update(nodes[name]) for name in nodes}
+    finalized_slots = {}
     for name in nodes:
         if signature(updates[name]) != signature(second[name]):
             return None, f"{name}: update changed between reads"
         if aggregate_bits(updates[name]) == 0:
             return None, f"{name}: empty sync aggregate"
+        finalized_slots[name] = int(updates[name]["finalized_header"]["beacon"]["slot"])
+    if len(set(finalized_slots.values())) != 1 or next(iter(finalized_slots.values())) == 0:
+        return None, f"finality update finalized headers differ or are empty: {finalized_slots}"
 
     slot, root = next(iter(before.values()))
     return {
@@ -96,6 +112,7 @@ def main():
     ap.add_argument("--rows", type=int, default=4)
     ap.add_argument("--interval", type=float, default=2.0)
     ap.add_argument("--duration", type=float, default=1800.0)
+    ap.add_argument("--min-finalized-epoch", type=int, default=2)
     ap.add_argument("--out", default="results.jsonl")
     args = ap.parse_args()
 
@@ -107,7 +124,7 @@ def main():
     with open(args.out, "w") as f:
         while time.time() < deadline and len(rows) < args.rows:
             try:
-                row, reason = sample(nodes, args.interval)
+                row, reason = sample(nodes, args.interval, args.min_finalized_epoch)
             except Exception as e:
                 print(f"skip: {e!r}", flush=True)
                 key = type(e).__name__
