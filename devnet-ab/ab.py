@@ -41,7 +41,7 @@ def finality_update(node):
 
 def signature(update):
     beacon = update["attested_header"]["beacon"]
-    return int(beacon["slot"]), int(update["signature_slot"]), beacon["root"]
+    return int(beacon["slot"]), int(update["signature_slot"]), beacon["parent_root"]
 
 
 def aggregate_bits(update):
@@ -83,7 +83,6 @@ def sample(nodes, interval):
                 "attested_slot": signature(updates[name])[0],
                 "signature_slot": signature(updates[name])[1],
                 "finalized_header_slot": int(updates[name]["finalized_header"]["beacon"]["slot"]),
-                "finalized_header_root": updates[name]["finalized_header"]["beacon"]["root"],
             }
             for name in nodes
         },
@@ -146,10 +145,7 @@ def main():
         )
     first = rows[0]["nodes"]["baseline"]
     print("")
-    print(
-        f"finalized header at the first row: slot {first['finalized_header_slot']} "
-        f"{first['finalized_header_root']}"
-    )
+    print(f"finalized header at the first row: slot {first['finalized_header_slot']}")
 
 
 if __name__ == "__main__":
