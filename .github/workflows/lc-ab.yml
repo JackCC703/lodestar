@@ -31,7 +31,7 @@ jobs:
       - name: Fetch upstream and the candidate branch
         run: |
           git remote add upstream https://github.com/ChainSafe/lodestar.git
-          git fetch --depth 1 upstream unstable
+          git fetch upstream unstable
           git fetch origin jackcc/lc-data-collection-spec-tests
 
       - name: Install kurtosis
@@ -69,7 +69,8 @@ jobs:
             echo "building $tag from $(git -C "$dir" log --oneline -1)"
             docker build --build-arg LODESTAR_PRESET=minimal -t "lodestar:$tag" -f "$dir/Dockerfile.dev" "$dir"
           }
-          build upstream/unstable baseline
+          BASE=$(git merge-base upstream/unstable origin/jackcc/lc-data-collection-spec-tests)
+          build "$BASE" baseline
           build origin/jackcc/lc-data-collection-spec-tests candidate
           docker images | grep lodestar
 

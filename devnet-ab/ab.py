@@ -14,22 +14,24 @@ import json
 import ssl
 import sys
 import time
+import traceback
 import urllib.request
 
-ZERO_BITS = "0x" + "00" * 64
+OPENER = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}),
+    urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+)
 
 
 def request(url, timeout=5):
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    req = urllib.request.Request(url)
-    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as res:
+    with OPENER.open(url, timeout=timeout) as res:
         return json.loads(res.read())
 
 
 def head(node):
     data = request(f"{node}/eth/v1/beacon/headers/head")["data"]
+    if "root" not in data:
+        raise RuntimeError(f"head response without root: {json.dumps(data)[:300]}")
     return int(data["header"]["message"]["slot"]), data["root"]
 
 
@@ -38,11 +40,8 @@ def finality_update(node):
 
 
 def signature(update):
-    return (
-        int(update["attested_header"]["beacon"]["slot"]),
-        int(update["signature_slot"]),
-        update["attested_header"]["beacon"]["root"],
-    )
+    beacon = update["attested_header"]["beacon"]
+    return int(beacon["slot"]), int(update["signature_slot"]), beacon["root"]
 
 
 def aggregate_bits(update):
@@ -60,7 +59,7 @@ def sample(nodes, interval):
     for name, url in nodes.items():
         try:
             updates[name] = finality_update(url)
-        except Exception as e:  # nodes may briefly 404 before the first period
+        except Exception as e:  # nodes may briefly 500 before the first finality
             return None, f"{name}: finality update failed: {e}"
 
     after = {name: head(url) for name, url in nodes.items()}
@@ -83,9 +82,7 @@ def sample(nodes, interval):
             name: {
                 "attested_slot": signature(updates[name])[0],
                 "signature_slot": signature(updates[name])[1],
-                "finalized_header_slot": int(
-                    updates[name]["finalized_header"]["beacon"]["slot"]
-                ),
+                "finalized_header_slot": int(updates[name]["finalized_header"]["beacon"]["slot"]),
                 "finalized_header_root": updates[name]["finalized_header"]["beacon"]["root"],
             }
             for name in nodes
@@ -106,13 +103,18 @@ def main():
     nodes = {"baseline": args.baseline.rstrip("/"), "candidate": args.candidate.rstrip("/")}
     rows = []
     deadline = time.time() + args.duration
+    seen = set()
 
     with open(args.out, "w") as f:
         while time.time() < deadline and len(rows) < args.rows:
             try:
                 row, reason = sample(nodes, args.interval)
             except Exception as e:
-                print(f"skip: {e}", flush=True)
+                print(f"skip: {e!r}", flush=True)
+                key = type(e).__name__
+                if key not in seen:
+                    seen.add(key)
+                    traceback.print_exc()
                 time.sleep(args.interval)
                 continue
             if row is None:
@@ -126,8 +128,6 @@ def main():
             f.write(json.dumps(row) + "\n")
             f.flush()
             print(f"accepted head {row['head_slot']} {row['head_root']}", flush=True)
-            if len(rows) == 1:
-                print("waiting for the next canonical heads", flush=True)
 
     if len(rows) < args.rows:
         print(f"only {len(rows)} accepted rows", flush=True)
